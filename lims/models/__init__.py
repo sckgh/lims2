@@ -7,6 +7,8 @@ from lims.models.test_execution import TestRequest, TestResult, MethodReference
 from lims.models.report import Report, ReportStatus, ReportVersion, ConformityStatement
 from lims.models.personnel import Personnel, Qualification, TrainingRecord, CompetenceAssessment
 from lims.models.audit import AuditEvent
+from lims.models.nonconformance import Nonconformance, NonconformanceStatus, NonconformanceSeverity, CorrectiveAction
+from lims.models.proficiency_testing import ProficiencyTestRound, PTStatus, ProficiencyTestResult, PTOutcome
 
 __all__ = [
     "Base", "TimestampMixin", "SoftDeleteMixin",
@@ -17,4 +19,6 @@ __all__ = [
     "Report", "ReportStatus", "ReportVersion", "ConformityStatement",
     "Personnel", "Qualification", "TrainingRecord", "CompetenceAssessment",
     "AuditEvent",
+    "Nonconformance", "NonconformanceStatus", "NonconformanceSeverity", "CorrectiveAction",
+    "ProficiencyTestRound", "PTStatus", "ProficiencyTestResult", "PTOutcome",
 ]
