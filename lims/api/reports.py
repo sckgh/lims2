@@ -20,6 +20,7 @@ from lims.schemas.report import (
     ConformityStatementCreate,
 )
 from lims.services.audit_service import AuditService
+from lims.services.report_service import ReportService
 
 router = APIRouter()
 
@@ -118,6 +119,67 @@ async def get_report(
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
     return report
+
+@router.post("/{report_id}/generate", response_model=ReportResponse)
+async def generate_report_content(
+    report_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generate markdown report content from template.
+
+    Renders the appropriate template with data from the associated
+    sample and test results, saving the content to the report.
+
+    Args:
+        report_id: UUID of the report.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        The updated report with generated markdown content.
+
+    Raises:
+        HTTPException: 404 if report not found, 400 if generation fails.
+    """
+    service = ReportService(db)
+    try:
+        report = await service.generate_report(report_id, str(current_user.id),
+            current_user.roles[0].name if current_user.roles else "user")
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return report
+
+@router.get("/{report_id}/versions")
+async def get_report_versions(
+    report_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get the full version history of a report.
+
+    Args:
+        report_id: UUID of the report.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        List of version snapshots with version numbers and change reasons.
+    """
+    service = ReportService(db)
+    versions = await service.get_report_history(report_id)
+    return [
+        {
+            "id": str(v.id),
+            "version_number": v.version_number,
+            "change_reason": v.change_reason,
+            "created_by_id": str(v.created_by_id),
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        }
+        for v in versions
+    ]
 
 @router.post("/{report_id}/approve", response_model=ReportResponse)
 async def approve_report(

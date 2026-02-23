@@ -20,6 +20,7 @@ from lims.schemas.equipment import (
     EquipmentCheckCreate, EquipmentCheckResponse,
 )
 from lims.services.audit_service import AuditService
+from lims.services.equipment_service import EquipmentService
 
 router = APIRouter()
 
@@ -82,6 +83,69 @@ async def list_equipment(
     stmt = stmt.order_by(Equipment.equipment_id).limit(limit).offset(offset)
     result = await db.execute(stmt)
     return list(result.scalars().all())
+
+@router.get("/scheduling/overdue", response_model=list[EquipmentResponse])
+async def get_overdue_calibrations(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List all equipment with overdue calibrations.
+
+    Args:
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        List of equipment past their calibration due date.
+    """
+    service = EquipmentService(db)
+    return await service.get_overdue_calibrations()
+
+
+@router.get("/scheduling/upcoming", response_model=list[EquipmentResponse])
+async def get_upcoming_calibrations(
+    days: int = Query(default=30, le=365),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List equipment with calibrations due within a given window.
+
+    Args:
+        days: Number of days to look ahead. Defaults to 30.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        List of equipment due for calibration within the window.
+    """
+    service = EquipmentService(db)
+    return await service.get_upcoming_calibrations(days=days)
+
+
+@router.post("/scheduling/scan")
+async def scan_calibration_status(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Scan all equipment and update calibration statuses.
+
+    Automatically transitions equipment to CALIBRATION_DUE or
+    CALIBRATION_OVERDUE based on their next_calibration_due dates.
+
+    Args:
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        Count of equipment records whose status was updated.
+    """
+    service = EquipmentService(db)
+    changed = await service.update_calibration_status(
+        str(current_user.id),
+        current_user.roles[0].name if current_user.roles else "user",
+    )
+    return {"updated_count": changed}
+
 
 @router.get("/{equipment_id}", response_model=EquipmentResponse)
 async def get_equipment(
@@ -253,3 +317,36 @@ async def list_equipment_checks(
         .order_by(EquipmentCheck.check_date.desc())
     )
     return list(result.scalars().all())
+
+
+@router.post("/{equipment_id}/quarantine", response_model=EquipmentResponse)
+async def quarantine_equipment(
+    equipment_id: uuid.UUID,
+    reason: str = Query(..., min_length=1),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Quarantine a piece of equipment.
+
+    Args:
+        equipment_id: UUID of the equipment.
+        reason: Reason for quarantine.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        The quarantined equipment record.
+
+    Raises:
+        HTTPException: 404 if equipment not found.
+    """
+    service = EquipmentService(db)
+    try:
+        eq = await service.quarantine_equipment(
+            equipment_id, reason,
+            str(current_user.id),
+            current_user.roles[0].name if current_user.roles else "user",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return eq
