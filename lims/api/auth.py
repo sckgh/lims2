@@ -129,6 +129,7 @@ async def register(user_in: UserCreate, db: AsyncSession = Depends(get_db)):
     audit = AuditService(db)
     await audit.log_event("user_registered", "system", "system", "user", str(user.id), "create")
     
+    await db.refresh(user, ["roles"])
     return user
 
 @router.get("/me", response_model=UserResponse)

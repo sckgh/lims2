@@ -7,15 +7,20 @@ import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 
 from lims.models.base import Base
 from lims.models import *  # noqa: F401,F403 — register all models
 from lims.database import get_db
 from lims.main import app
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
-
-engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+# In-memory SQLite with StaticPool so all sessions share a single connection.
+engine = create_async_engine(
+    "sqlite+aiosqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+    echo=False,
+)
 TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
@@ -43,15 +48,20 @@ async def db_session():
 
 
 @pytest_asyncio.fixture
-async def client(db_session: AsyncSession):
-    """Async HTTP client with overridden DB dependency."""
+async def client():
+    """Async HTTP client with overridden DB dependency.
+
+    Each request gets its own session so that SQLAlchemy relationship
+    loading (selectin/lazy) works inside the correct greenlet context.
+    """
     async def _override_get_db():
-        try:
-            yield db_session
-            await db_session.commit()
-        except Exception:
-            await db_session.rollback()
-            raise
+        async with TestSession() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
 
     app.dependency_overrides[get_db] = _override_get_db
     transport = ASGITransport(app=app)
