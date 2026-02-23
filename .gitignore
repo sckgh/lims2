@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Environment
+.env
+
+# Test artifacts
+test.db
+.pytest_cache/
+htmlcov/
+.coverage
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
