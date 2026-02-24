@@ -1,6 +1,7 @@
 FROM python:3.13-slim AS builder
 WORKDIR /app
 COPY pyproject.toml ./
+COPY lims/ ./lims/
 RUN pip install --no-cache-dir .
 
 FROM python:3.13-slim
