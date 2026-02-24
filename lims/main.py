@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from lims.config import settings
 from lims.logging_config import setup_logging, get_logger
 from lims.middleware.correlation import CorrelationMiddleware
@@ -32,6 +33,13 @@ app = FastAPI(
 )
 
 app.add_middleware(CorrelationMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:80", "http://localhost"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Register routers
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
